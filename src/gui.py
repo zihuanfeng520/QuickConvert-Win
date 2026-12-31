@@ -1,36 +1,51 @@
-"""Windows 11 Fluent Settings & Context Menu Manager GUI (zero Unicode emojis, Lucide SVG icons)."""
+"""Apple HIG / macOS System Settings-inspired Manager GUI for QuickConvert.
+
+Follows apple-design skill principles:
+- Neutral semantic Light & Dark palettes following Windows system appearance (>=4.5:1 contrast)
+- macOS two-pane Sidebar + Inset Grouped Lists with hairline dividers
+- Custom animated AppleToggleSwitch & AppleSegmentedControl
+- Restraint: one prominent accent CTA per view, monochrome chrome, zero Unicode emojis
+- Native Windows 11/10 DWM dark title bar integration
+"""
 from __future__ import annotations
 
 import os
 import sys
 import webbrowser
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
-    QRadioButton,
     QScrollArea,
     QSlider,
-    QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from .apple_widgets import (
+    CATEGORY_BADGE_COLORS,
+    DARK_TOKENS,
+    LIGHT_TOKENS,
+    AppleGroupedCard,
+    AppleIconBadge,
+    AppleSegmentedControl,
+    AppleToggleSwitch,
+    SidebarNavButton,
+    ThemeTokens,
+)
 from .config import AppSettings, get_app_icon_path
 from .converters.base import (
     find_edge,
@@ -38,6 +53,7 @@ from .converters.base import (
     find_libreoffice,
     is_com_progid_installed,
 )
+from .dwm import apply_window_dwm_style, is_system_dark_mode
 from .icons import load_svg_icon, load_svg_pixmap
 from .registrar import (
     is_classic_context_menu_forced,
@@ -52,142 +68,186 @@ from .updater import ReleaseInfo, UpdateCheckWorker, UpdateDialog
 from .version import APP_DISPLAY_NAME, APP_VERSION
 from .worker import ProgressToastWindow
 
-_APP_QSS = """
-QMainWindow, QWidget#RootWidget {
-    background-color: #0F141E;
-    color: #E8ECF5;
-    font-family: "Microsoft JhengHei UI", "Segoe UI", sans-serif;
-    font-size: 13px;
-}
-QTabWidget::pane {
-    border: 1px solid #222B3E;
-    background-color: #141B29;
-    border-radius: 10px;
-    top: -1px;
-}
-QTabBar::tab {
-    background-color: #141B29;
-    color: #94A3B8;
-    padding: 9px 18px;
-    margin-right: 4px;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    border: 1px solid #222B3E;
-    border-bottom: none;
-    font-weight: 600;
-}
-QTabBar::tab:selected {
-    background-color: #1E293B;
-    color: #F8FAFC;
-    border-color: #38BDF8;
-}
-QFrame#Card {
-    background-color: #182132;
-    border: 1px solid #263248;
-    border-radius: 10px;
-}
-QFrame#DropZone {
-    background-color: #131B2A;
-    border: 1.5px dashed #334155;
-    border-radius: 10px;
-}
-QFrame#DropZone:hover {
-    border-color: #38BDF8;
-}
-QLabel#Muted {
-    color: #94A3B8;
-    font-size: 12px;
-}
-QLabel#SectionTitle {
-    color: #F8FAFC;
-    font-size: 14px;
-    font-weight: 700;
-}
-QPushButton#PrimaryBtn {
-    background-color: #2563EB;
-    color: #FFFFFF;
-    border: none;
-    border-radius: 8px;
-    padding: 9px 18px;
-    font-weight: 600;
-}
-QPushButton#PrimaryBtn:hover {
-    background-color: #1D4ED8;
-}
-QPushButton#DangerBtn {
-    background-color: #2B1A22;
-    color: #FCA5A5;
-    border: 1px solid #7F1D1D;
-    border-radius: 8px;
-    padding: 9px 16px;
-    font-weight: 600;
-}
-QPushButton#DangerBtn:hover {
-    background-color: #451A23;
-}
-QPushButton#SecondaryBtn {
-    background-color: #1E293B;
-    color: #E2E8F0;
-    border: 1px solid #334155;
-    border-radius: 7px;
-    padding: 7px 14px;
-}
-QPushButton#SecondaryBtn:hover {
-    border-color: #38BDF8;
-    background-color: #27354C;
-}
-QCheckBox, QRadioButton {
-    color: #E8ECF5;
-    spacing: 8px;
-}
-QComboBox, QLineEdit {
-    background-color: #0F172A;
-    color: #F8FAFC;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 6px 10px;
-    min-height: 22px;
-}
-QComboBox QAbstractItemView {
-    background-color: #0F172A;
-    color: #F8FAFC;
-    selection-background-color: #2563EB;
-    border: 1px solid #334155;
-}
-QScrollArea, QScrollArea > QWidget > QWidget {
-    border: none;
-    background: transparent;
-}
-"""
+
+def _build_qss(t: ThemeTokens) -> str:
+    return f"""
+    QMainWindow, QWidget#RootWidget {{
+        background-color: {t.bg_window};
+        color: {t.label};
+        font-family: "Microsoft JhengHei UI", "Segoe UI", sans-serif;
+        font-size: 13px;
+    }}
+    QFrame#Sidebar {{
+        background-color: {t.bg_sidebar};
+        border-right: 1px solid {t.separator};
+    }}
+    QFrame#BottomBar {{
+        background-color: {t.bg_sidebar};
+        border-top: 1px solid {t.separator};
+    }}
+    QLabel#PageTitle {{
+        color: {t.label};
+        font-size: 21px;
+        font-weight: 700;
+    }}
+    QLabel#PageSubtitle {{
+        color: {t.label_secondary};
+        font-size: 12.5px;
+    }}
+    QLabel#GroupHeader {{
+        color: {t.label_secondary};
+        font-size: 11.5px;
+        font-weight: 600;
+        padding-left: 6px;
+    }}
+    QLabel#RowTitle {{
+        color: {t.label};
+        font-size: 13px;
+        font-weight: 600;
+    }}
+    QLabel#RowSubtitle {{
+        color: {t.label_secondary};
+        font-size: 12px;
+    }}
+    QFrame#DropZone {{
+        background-color: {t.bg_cell};
+        border: 1px dashed {t.separator};
+        border-radius: 12px;
+    }}
+    QFrame#DropZone:hover {{
+        border-color: {t.accent};
+    }}
+    QPushButton#ProminentBtn {{
+        background-color: {t.accent_fill};
+        color: #FFFFFF;
+        border: none;
+        border-radius: 8px;
+        padding: 8px 18px;
+        min-height: 18px;
+        font-weight: 600;
+        font-size: 13px;
+    }}
+    QPushButton#ProminentBtn:hover {{
+        background-color: {t.accent_fill_hover};
+    }}
+    QPushButton#SecondaryBtn {{
+        background-color: {t.bg_elevated};
+        color: {t.label};
+        border: 1px solid {t.border_hairline};
+        border-radius: 7px;
+        padding: 6px 13px;
+        min-height: 18px;
+        font-size: 12.5px;
+        font-weight: 500;
+    }}
+    QPushButton#SecondaryBtn:hover {{
+        background-color: {t.bg_hover};
+        border-color: {t.accent};
+    }}
+    QPushButton#DestructiveGhostBtn {{
+        background-color: transparent;
+        color: {t.red_text};
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 7px 12px;
+        font-size: 12.5px;
+        font-weight: 600;
+    }}
+    QPushButton#DestructiveGhostBtn:hover {{
+        background-color: rgba(255, 69, 58, 0.12);
+    }}
+    QPushButton#LinkBtn {{
+        background: transparent;
+        color: {t.accent_text};
+        border: none;
+        padding: 4px 8px;
+        font-size: 12px;
+        font-weight: 600;
+    }}
+    QPushButton#LinkBtn:hover {{
+        text-decoration: underline;
+    }}
+    QComboBox, QLineEdit {{
+        background-color: {t.input_bg};
+        color: {t.label};
+        border: 1px solid {t.border_hairline};
+        border-radius: 7px;
+        padding: 5px 10px;
+        min-height: 22px;
+        font-size: 12.5px;
+    }}
+    QComboBox:focus, QLineEdit:focus {{
+        border-color: {t.accent};
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {t.bg_cell};
+        color: {t.label};
+        selection-background-color: {t.accent_fill};
+        selection-color: #FFFFFF;
+        border: 1px solid {t.separator};
+    }}
+    QSlider::groove:horizontal {{
+        height: 4px;
+        background: {t.switch_off};
+        border-radius: 2px;
+    }}
+    QSlider::sub-page:horizontal {{
+        background: {t.accent};
+        border-radius: 2px;
+    }}
+    QSlider::handle:horizontal {{
+        background: #FFFFFF;
+        border: 1px solid rgba(0, 0, 0, 0.25);
+        width: 16px;
+        height: 16px;
+        margin: -6px 0;
+        border-radius: 8px;
+    }}
+    QScrollArea, QScrollArea > QWidget > QWidget {{
+        border: none;
+        background: transparent;
+    }}
+    QScrollBar:vertical {{
+        background: transparent;
+        width: 7px;
+        margin: 4px 2px 4px 0;
+    }}
+    QScrollBar::handle:vertical {{
+        background: {t.label_tertiary};
+        border-radius: 3px;
+        min-height: 28px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0px;
+    }}
+    """
 
 
 class DropTestZone(QFrame):
-    """Drag-and-drop quick conversion zone inside the manager window."""
+    """Minimal Apple-style drag-and-drop quick conversion zone."""
 
-    def __init__(self, on_files_dropped) -> None:
+    def __init__(self, tokens: ThemeTokens, on_files_dropped) -> None:
         super().__init__()
         self.setObjectName("DropZone")
         self.setAcceptDrops(True)
         self._callback = on_files_dropped
-        self.setMinimumHeight(76)
 
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 12, 16, 12)
+        lay.setContentsMargins(14, 11, 14, 11)
         lay.setSpacing(12)
 
-        icon_lbl = QLabel()
-        icon_lbl.setPixmap(load_svg_pixmap("zap", "#38BDF8", 22))
-        lay.addWidget(icon_lbl)
+        badge = AppleIconBadge("zap", tokens.accent, size=28, icon_size=15)
+        lay.addWidget(badge)
 
-        txt_box = QVBoxLayout()
-        txt_box.setSpacing(2)
-        t1 = QLabel("快速測試區：把檔案拖曳到這裡，立即執行該檔案最常用的轉換")
-        t1.setStyleSheet("font-weight: 600; color: #E2E8F0;")
-        t2 = QLabel("支援 Word / PDF / Excel / PPT / 圖片 / 影片 / 音訊（不覆蓋原檔）")
-        t2.setObjectName("Muted")
-        txt_box.addWidget(t1)
-        txt_box.addWidget(t2)
-        lay.addLayout(txt_box, 1)
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        t1 = QLabel("拖曳任意檔案到此處立即試轉")
+        t1.setObjectName("RowTitle")
+        t2 = QLabel("自動執行該格式最常用轉換，不覆蓋原檔")
+        t2.setObjectName("RowSubtitle")
+        col.addWidget(t1)
+        col.addWidget(t2)
+        lay.addLayout(col, 1)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
@@ -203,13 +263,15 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.settings = AppSettings.load()
-        self._cat_checks: Dict[str, QCheckBox] = {}
+        self.tokens = DARK_TOKENS if is_system_dark_mode() else LIGHT_TOKENS
+        self._cat_toggles: Dict[str, AppleToggleSwitch] = {}
+        self._nav_buttons: List[SidebarNavButton] = []
         self._active_toast: ProgressToastWindow | None = None
         self._update_worker: UpdateCheckWorker | None = None
 
         self.setWindowTitle(f"{APP_DISPLAY_NAME}  v{APP_VERSION}")
-        self.resize(840, 760)
-        self.setMinimumSize(740, 660)
+        self.resize(880, 770)
+        self.setMinimumSize(760, 600)
         icon_path = get_app_icon_path()
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -217,220 +279,370 @@ class MainWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("RootWidget")
         self.setCentralWidget(root)
-        self.setStyleSheet(_APP_QSS)
+        self.setStyleSheet(_build_qss(self.tokens))
 
-        main_lay = QVBoxLayout(root)
-        main_lay.setContentsMargins(20, 18, 20, 18)
-        main_lay.setSpacing(14)
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
 
-        main_lay.addWidget(self._build_header())
+        shell.addWidget(self._build_sidebar())
 
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_menu_tab(), load_svg_icon("zap", "#38BDF8", 16), "右鍵選單設定")
-        self.tabs.addTab(self._build_quality_tab(), load_svg_icon("sliders-horizontal", "#38BDF8", 16), "轉檔品質與引擎")
-        main_lay.addWidget(self.tabs, 1)
+        right_col = QVBoxLayout()
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(0)
 
-        main_lay.addWidget(DropTestZone(self._handle_dropped_files))
-        main_lay.addLayout(self._build_footer())
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_menu_page())
+        self.stack.addWidget(self._build_quality_page())
+        self.stack.addWidget(self._build_engines_page())
+        right_col.addWidget(self.stack, 1)
+        right_col.addWidget(self._build_bottom_bar())
 
+        right_wrap = QWidget()
+        right_wrap.setLayout(right_col)
+        shell.addWidget(right_wrap, 1)
+
+        self._select_page(0)
         self._refresh_status()
+
         if self.settings.check_updates_on_launch and os.environ.get("QUICKCONVERT_NO_UPDATE_CHECK") != "1":
             QTimer.singleShot(900, lambda: self._start_update_check(manual=False))
 
-    def _build_header(self) -> QWidget:
-        card = QFrame()
-        card.setObjectName("Card")
-        lay = QHBoxLayout(card)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(14)
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        apply_window_dwm_style(int(self.winId()), dark=self.tokens.dark, rounded=True)
 
-        logo = QLabel()
-        logo.setPixmap(load_svg_pixmap("refresh-cw", "#38BDF8", 32))
-        lay.addWidget(logo)
+    # -----------------------------------------------------------------------
+    # Left Sidebar (macOS System Settings)
+    # -----------------------------------------------------------------------
+    def _build_sidebar(self) -> QWidget:
+        sb = QFrame()
+        sb.setObjectName("Sidebar")
+        sb.setFixedWidth(220)
+        lay = QVBoxLayout(sb)
+        lay.setContentsMargins(14, 18, 14, 16)
+        lay.setSpacing(6)
 
-        info = QVBoxLayout()
-        info.setSpacing(3)
-        title = QLabel(f"{APP_DISPLAY_NAME}  v{APP_VERSION}")
-        title.setStyleSheet("font-size: 17px; font-weight: 700; color: #F8FAFC;")
-        info.addWidget(title)
+        # Compact brand header
+        brand = QHBoxLayout()
+        brand.setContentsMargins(4, 0, 4, 10)
+        brand.setSpacing(10)
+        app_badge = AppleIconBadge("refresh-cw", self.tokens.accent, size=34, icon_size=18)
+        brand.addWidget(app_badge)
+        b_col = QVBoxLayout()
+        b_col.setSpacing(1)
+        b_name = QLabel("快速轉檔")
+        b_name.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {self.tokens.label};")
+        b_ver = QLabel(f"QuickConvert v{APP_VERSION}")
+        b_ver.setObjectName("RowSubtitle")
+        b_col.addWidget(b_name)
+        b_col.addWidget(b_ver)
+        brand.addLayout(b_col, 1)
+        lay.addLayout(brand)
 
-        self.status_lbl = QLabel("正在偵測右鍵選單狀態...")
-        self.status_lbl.setObjectName("Muted")
-        info.addWidget(self.status_lbl)
-        lay.addLayout(info, 1)
+        nav_specs = [
+            ("右鍵選單", "zap", "#0088FF"),
+            ("轉檔品質", "sliders-horizontal", "#AF52DE"),
+            ("引擎與更新", "shield-check", "#30D158"),
+        ]
+        for idx, (label, ic, col_hex) in enumerate(nav_specs):
+            btn = SidebarNavButton(label, ic, col_hex, self.tokens)
+            btn.clicked.connect(lambda _=False, i=idx: self._select_page(i))
+            self._nav_buttons.append(btn)
+            lay.addWidget(btn)
 
-        self.badge_lbl = QLabel()
-        self.badge_lbl.setStyleSheet(
-            "background-color: #162B24; color: #4ADE80; border: 1px solid #166534; "
-            "border-radius: 12px; padding: 5px 12px; font-weight: 600; font-size: 12px;"
+        lay.addStretch(1)
+
+        # Bottom compact status pill card
+        status_card = QFrame()
+        status_card.setStyleSheet(
+            f"QFrame {{ background-color: {self.tokens.bg_cell}; "
+            f"border: 1px solid {self.tokens.border_hairline}; border-radius: 10px; }}"
         )
-        lay.addWidget(self.badge_lbl)
-        return card
+        sc_lay = QVBoxLayout(status_card)
+        sc_lay.setContentsMargins(12, 10, 12, 10)
+        sc_lay.setSpacing(4)
 
-    def _build_menu_tab(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(16, 16, 16, 16)
-        lay.setSpacing(14)
+        top_row = QHBoxLayout()
+        top_row.setSpacing(7)
+        self.status_dot = QLabel()
+        self.status_dot.setFixedSize(8, 8)
+        self.status_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px; border: none;")
+        top_row.addWidget(self.status_dot)
+        self.badge_lbl = QLabel("右鍵選單已啟用")
+        self.badge_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {self.tokens.label}; border: none;")
+        top_row.addWidget(self.badge_lbl, 1)
+        sc_lay.addLayout(top_row)
 
-        # Style selection
-        style_card = QFrame()
-        style_card.setObjectName("Card")
-        s_lay = QVBoxLayout(style_card)
-        s_lay.setContentsMargins(14, 12, 14, 12)
-        s_lay.setSpacing(8)
-        st = QLabel("右鍵選單外觀模式")
-        st.setObjectName("SectionTitle")
-        s_lay.addWidget(st)
+        self.status_lbl = QLabel("正在偵測系統狀態...")
+        self.status_lbl.setObjectName("RowSubtitle")
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setStyleSheet(f"font-size: 11.5px; color: {self.tokens.label_secondary}; border: none;")
+        sc_lay.addWidget(self.status_lbl)
 
-        self.style_group = QButtonGroup(self)
-        self.rb_scheme2 = QRadioButton("方案 2（預設）：最常用項目直接單擊（如「轉成 MP3 / PDF」）＋ 下方「快速轉檔 >」停頓展開其餘格式")
-        self.rb_scheme1 = QRadioButton("方案 1（精簡）：單一「快速轉檔 >」項目，滑鼠停頓後展開該檔案所有轉換格式")
-        self.style_group.addButton(self.rb_scheme2)
-        self.style_group.addButton(self.rb_scheme1)
-        if self.settings.menu_style == "scheme1":
-            self.rb_scheme1.setChecked(True)
-        else:
-            self.rb_scheme2.setChecked(True)
-        s_lay.addWidget(self.rb_scheme2)
-        s_lay.addWidget(self.rb_scheme1)
+        lay.addWidget(status_card)
+        return sb
 
-        note = QLabel("註：Windows 11 新版縮減右鍵選單受系統規範限制，第一層統一顯示「快速轉檔 >」並在展開第一格放置最常用轉換。")
-        note.setObjectName("Muted")
-        note.setWordWrap(True)
-        s_lay.addWidget(note)
-        lay.addWidget(style_card)
+    def _select_page(self, idx: int) -> None:
+        self.stack.setCurrentIndex(idx)
+        for i, btn in enumerate(self._nav_buttons):
+            btn.set_selected(i == idx)
 
-        # Category checkboxes in scroll area
-        cat_header = QHBoxLayout()
-        ct = QLabel("啟用的檔案類型（依副檔名自動顯示對應選項）")
-        ct.setObjectName("SectionTitle")
-        cat_header.addWidget(ct, 1)
-
-        btn_all = QPushButton("全選")
-        btn_all.setObjectName("SecondaryBtn")
-        btn_all.clicked.connect(lambda: self._set_all_categories(True))
-        btn_none = QPushButton("全不選")
-        btn_none.setObjectName("SecondaryBtn")
-        btn_none.clicked.connect(lambda: self._set_all_categories(False))
-        cat_header.addWidget(btn_all)
-        cat_header.addWidget(btn_none)
-        lay.addLayout(cat_header)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        inner = QWidget()
-        grid = QGridLayout(inner)
-        grid.setContentsMargins(0, 0, 4, 0)
-        grid.setSpacing(8)
-
-        enabled_set = set(self.settings.enabled_categories)
-        for idx, cat in enumerate(CATEGORIES):
-            c_card = QFrame()
-            c_card.setObjectName("Card")
-            c_lay = QHBoxLayout(c_card)
-            c_lay.setContentsMargins(12, 8, 12, 8)
-            c_lay.setSpacing(10)
-
-            ic = QLabel()
-            ic.setPixmap(load_svg_pixmap(cat.icon_name, "#38BDF8", 20))
-            c_lay.addWidget(ic)
-
-            cb = QCheckBox(cat.name)
-            cb.setChecked(cat.id in enabled_set)
-            cb.setStyleSheet("font-weight: 600;")
-            self._cat_checks[cat.id] = cb
-
-            text_col = QVBoxLayout()
-            text_col.setSpacing(2)
-            text_col.addWidget(cb)
-            desc = QLabel(cat.description)
-            desc.setObjectName("Muted")
-            desc.setWordWrap(True)
-            text_col.addWidget(desc)
-            c_lay.addLayout(text_col, 1)
-
-            grid.addWidget(c_card, idx // 2, idx % 2)
-
-        scroll.setWidget(inner)
-        lay.addWidget(scroll, 1)
-        return page
-
-    def _build_quality_tab(self) -> QWidget:
-        outer_page = QWidget()
-        outer_lay = QVBoxLayout(outer_page)
+    def _wrap_scroll_page(self, title: str, subtitle: str) -> tuple[QWidget, QVBoxLayout]:
+        outer = QWidget()
+        outer_lay = QVBoxLayout(outer)
         outer_lay.setContentsMargins(0, 0, 0, 0)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(14, 12, 14, 12)
-        lay.setSpacing(10)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(14)
 
-        # Quality parameters card
-        q_card = QFrame()
-        q_card.setObjectName("Card")
-        q_grid = QGridLayout(q_card)
-        q_grid.setContentsMargins(14, 11, 14, 11)
-        q_grid.setSpacing(7)
+        hdr = QVBoxLayout()
+        hdr.setSpacing(3)
+        t_lbl = QLabel(title)
+        t_lbl.setObjectName("PageTitle")
+        s_lbl = QLabel(subtitle)
+        s_lbl.setObjectName("PageSubtitle")
+        hdr.addWidget(t_lbl)
+        hdr.addWidget(s_lbl)
+        lay.addLayout(hdr)
 
-        q_title = QLabel("轉換品質與通知設定")
-        q_title.setObjectName("SectionTitle")
-        q_grid.addWidget(q_title, 0, 0, 1, 3)
+        scroll.setWidget(inner)
+        outer_lay.addWidget(scroll)
+        return outer, lay
 
-        # JPG quality
-        q_grid.addWidget(QLabel("JPG 輸出畫質"), 1, 0)
+    # -----------------------------------------------------------------------
+    # Page 1: Context Menu & File Categories
+    # -----------------------------------------------------------------------
+    def _build_menu_page(self) -> QWidget:
+        page, lay = self._wrap_scroll_page(
+            "右鍵選單",
+            "管理檔案總管右鍵樣式與各類檔案的快速轉換項目",
+        )
+
+        # Segmented control card
+        mode_hdr = QLabel("選單呈現模式")
+        mode_hdr.setObjectName("GroupHeader")
+        lay.addWidget(mode_hdr)
+
+        mode_card = AppleGroupedCard(self.tokens)
+        mode_row = QWidget()
+        mr_lay = QVBoxLayout(mode_row)
+        mr_lay.setContentsMargins(16, 13, 16, 13)
+        mr_lay.setSpacing(10)
+
+        init_idx = 1 if self.settings.menu_style == "scheme1" else 0
+        self.mode_segment = AppleSegmentedControl(
+            ["方案 2：最常用直接單擊 ＋ 快速轉檔 >", "方案 1：單一「快速轉檔 >」精簡展開"],
+            self.tokens,
+            selected_index=init_idx,
+        )
+        mr_lay.addWidget(self.mode_segment)
+
+        mode_note = QLabel("Windows 11 新版右鍵依系統規範統一以「快速轉檔 >」呈現，並將最常用轉換置於第一格。")
+        mode_note.setObjectName("RowSubtitle")
+        mode_note.setWordWrap(True)
+        mr_lay.addWidget(mode_note)
+        mode_card.add_row(mode_row)
+        lay.addWidget(mode_card)
+
+        # Categories inset grouped list
+        cat_bar = QHBoxLayout()
+        cat_bar.setContentsMargins(0, 4, 0, 0)
+        cat_hdr = QLabel("支援檔案類型（依副檔名自動顯示對應選項）")
+        cat_hdr.setObjectName("GroupHeader")
+        cat_bar.addWidget(cat_hdr, 1)
+
+        btn_all = QPushButton("全部開啟")
+        btn_all.setObjectName("LinkBtn")
+        btn_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_all.clicked.connect(lambda: self._set_all_categories(True))
+        btn_none = QPushButton("全部關閉")
+        btn_none.setObjectName("LinkBtn")
+        btn_none.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_none.clicked.connect(lambda: self._set_all_categories(False))
+        cat_bar.addWidget(btn_all)
+        cat_bar.addWidget(btn_none)
+        lay.addLayout(cat_bar)
+
+        cat_card = AppleGroupedCard(self.tokens)
+        enabled_set = set(self.settings.enabled_categories)
+        for cat in CATEGORIES:
+            row = QWidget()
+            r_lay = QHBoxLayout(row)
+            r_lay.setContentsMargins(14, 10, 16, 10)
+            r_lay.setSpacing(12)
+
+            badge_color = CATEGORY_BADGE_COLORS.get(cat.id, self.tokens.accent)
+            r_lay.addWidget(AppleIconBadge(cat.icon_name, badge_color, size=28, icon_size=15))
+
+            txt_col = QVBoxLayout()
+            txt_col.setSpacing(1)
+            t1 = QLabel(cat.name)
+            t1.setObjectName("RowTitle")
+            t2 = QLabel(cat.description)
+            t2.setObjectName("RowSubtitle")
+            txt_col.addWidget(t1)
+            txt_col.addWidget(t2)
+            r_lay.addLayout(txt_col, 1)
+
+            toggle = AppleToggleSwitch(self.tokens, checked=(cat.id in enabled_set))
+            self._cat_toggles[cat.id] = toggle
+            r_lay.addWidget(toggle)
+
+            cat_card.add_row(row, indent_divider=54)
+
+        lay.addWidget(cat_card)
+        lay.addWidget(DropTestZone(self.tokens, self._handle_dropped_files))
+        lay.addStretch(1)
+        return page
+
+    # -----------------------------------------------------------------------
+    # Page 2: Quality & Notifications
+    # -----------------------------------------------------------------------
+    def _build_quality_page(self) -> QWidget:
+        page, lay = self._wrap_scroll_page(
+            "轉檔品質",
+            "調整圖片壓縮率、音訊位元率、PDF 轉圖清晰度與進度卡片行為",
+        )
+
+        img_hdr = QLabel("圖片與文件輸出")
+        img_hdr.setObjectName("GroupHeader")
+        lay.addWidget(img_hdr)
+
+        q_card = AppleGroupedCard(self.tokens)
+
+        # JPG slider row
+        jpg_row = QWidget()
+        jl = QHBoxLayout(jpg_row)
+        jl.setContentsMargins(16, 12, 16, 12)
+        jl.setSpacing(14)
+        j_lbl = QLabel("JPG 輸出畫質")
+        j_lbl.setObjectName("RowTitle")
+        j_lbl.setFixedWidth(130)
         self.jpg_slider = QSlider(Qt.Orientation.Horizontal)
         self.jpg_slider.setRange(70, 100)
         self.jpg_slider.setValue(self.settings.jpg_quality)
         self.jpg_val_lbl = QLabel(f"{self.settings.jpg_quality}%")
+        self.jpg_val_lbl.setObjectName("RowSubtitle")
+        self.jpg_val_lbl.setFixedWidth(38)
+        self.jpg_val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.jpg_slider.valueChanged.connect(lambda v: self.jpg_val_lbl.setText(f"{v}%"))
-        q_grid.addWidget(self.jpg_slider, 1, 1)
-        q_grid.addWidget(self.jpg_val_lbl, 1, 2)
+        jl.addWidget(j_lbl)
+        jl.addWidget(self.jpg_slider, 1)
+        jl.addWidget(self.jpg_val_lbl)
+        q_card.add_row(jpg_row)
 
-        # WebP quality
-        q_grid.addWidget(QLabel("WebP 輸出畫質"), 2, 0)
+        # WebP slider row
+        webp_row = QWidget()
+        wl = QHBoxLayout(webp_row)
+        wl.setContentsMargins(16, 12, 16, 12)
+        wl.setSpacing(14)
+        w_lbl = QLabel("WebP 輸出畫質")
+        w_lbl.setObjectName("RowTitle")
+        w_lbl.setFixedWidth(130)
         self.webp_slider = QSlider(Qt.Orientation.Horizontal)
         self.webp_slider.setRange(60, 100)
         self.webp_slider.setValue(self.settings.webp_quality)
         self.webp_val_lbl = QLabel(f"{self.settings.webp_quality}%")
+        self.webp_val_lbl.setObjectName("RowSubtitle")
+        self.webp_val_lbl.setFixedWidth(38)
+        self.webp_val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.webp_slider.valueChanged.connect(lambda v: self.webp_val_lbl.setText(f"{v}%"))
-        q_grid.addWidget(self.webp_slider, 2, 1)
-        q_grid.addWidget(self.webp_val_lbl, 2, 2)
+        wl.addWidget(w_lbl)
+        wl.addWidget(self.webp_slider, 1)
+        wl.addWidget(self.webp_val_lbl)
+        q_card.add_row(webp_row)
 
-        # MP3 Bitrate
-        q_grid.addWidget(QLabel("MP3 預設位元率"), 3, 0)
-        self.mp3_combo = QComboBox()
-        self.mp3_combo.addItems(["192k", "256k", "320k"])
-        idx = self.mp3_combo.findText(self.settings.mp3_bitrate)
-        self.mp3_combo.setCurrentIndex(idx if idx >= 0 else 2)
-        q_grid.addWidget(self.mp3_combo, 3, 1, 1, 2)
-
-        # PDF DPI
-        q_grid.addWidget(QLabel("PDF / 簡報轉圖解析度"), 4, 0)
+        # PDF DPI row
+        dpi_row = QWidget()
+        dl = QHBoxLayout(dpi_row)
+        dl.setContentsMargins(16, 11, 16, 11)
+        dl.setSpacing(14)
+        d_col = QVBoxLayout()
+        d_col.setSpacing(1)
+        d_t = QLabel("PDF / 簡報轉圖解析度")
+        d_t.setObjectName("RowTitle")
+        d_s = QLabel("數值越高文字越銳利，檔案體積亦會略增")
+        d_s.setObjectName("RowSubtitle")
+        d_col.addWidget(d_t)
+        d_col.addWidget(d_s)
         self.dpi_combo = QComboBox()
-        self.dpi_combo.addItems(["150 DPI (標準)", "200 DPI (高清推薦)", "300 DPI (印刷級)"])
-        dpi_map = {150: 0, 200: 1, 300: 2}
-        self.dpi_combo.setCurrentIndex(dpi_map.get(self.settings.pdf_dpi, 1))
-        q_grid.addWidget(self.dpi_combo, 4, 1, 1, 2)
-
-        self.auto_close_cb = QCheckBox("轉換完成後自動關閉右下角進度卡片（滑鼠移入時暫停）")
-        self.auto_close_cb.setChecked(self.settings.auto_close_toast)
-        q_grid.addWidget(self.auto_close_cb, 5, 0, 1, 3)
+        self.dpi_combo.setFixedWidth(185)
+        self.dpi_combo.addItems(["150 DPI（標準）", "200 DPI（高清推薦）", "300 DPI（印刷級）"])
+        self.dpi_combo.setCurrentIndex({150: 0, 200: 1, 300: 2}.get(self.settings.pdf_dpi, 1))
+        dl.addLayout(d_col, 1)
+        dl.addWidget(self.dpi_combo)
+        q_card.add_row(dpi_row)
 
         lay.addWidget(q_card)
 
-        # Engine status card
-        e_card = QFrame()
-        e_card.setObjectName("Card")
-        e_lay = QVBoxLayout(e_card)
-        e_lay.setContentsMargins(14, 11, 14, 11)
-        e_lay.setSpacing(6)
+        # Audio & Notification card
+        aud_hdr = QLabel("影音與通知")
+        aud_hdr.setObjectName("GroupHeader")
+        lay.addWidget(aud_hdr)
 
-        et = QLabel("本機轉檔引擎狀態（無需 Office 也能離線運行）")
-        et.setObjectName("SectionTitle")
-        e_lay.addWidget(et)
+        a_card = AppleGroupedCard(self.tokens)
+
+        mp3_row = QWidget()
+        ml = QHBoxLayout(mp3_row)
+        ml.setContentsMargins(16, 11, 16, 11)
+        ml.setSpacing(14)
+        m_col = QVBoxLayout()
+        m_col.setSpacing(1)
+        m_t = QLabel("MP3 預設位元率")
+        m_t.setObjectName("RowTitle")
+        m_s = QLabel("套用於影片轉 MP3 與其他音訊轉 MP3")
+        m_s.setObjectName("RowSubtitle")
+        m_col.addWidget(m_t)
+        m_col.addWidget(m_s)
+        self.mp3_combo = QComboBox()
+        self.mp3_combo.setFixedWidth(185)
+        self.mp3_combo.addItems(["192k", "256k", "320k"])
+        idx = self.mp3_combo.findText(self.settings.mp3_bitrate)
+        self.mp3_combo.setCurrentIndex(idx if idx >= 0 else 2)
+        ml.addLayout(m_col, 1)
+        ml.addWidget(self.mp3_combo)
+        a_card.add_row(mp3_row)
+
+        toast_row = QWidget()
+        tl = QHBoxLayout(toast_row)
+        tl.setContentsMargins(16, 11, 16, 11)
+        tl.setSpacing(14)
+        t_col = QVBoxLayout()
+        t_col.setSpacing(1)
+        tt = QLabel("完成後自動收合進度卡片")
+        tt.setObjectName("RowTitle")
+        ts = QLabel("滑鼠移入卡片上方時會自動暫停倒數")
+        ts.setObjectName("RowSubtitle")
+        t_col.addWidget(tt)
+        t_col.addWidget(ts)
+        self.auto_close_toggle = AppleToggleSwitch(self.tokens, checked=self.settings.auto_close_toast)
+        tl.addLayout(t_col, 1)
+        tl.addWidget(self.auto_close_toggle)
+        a_card.add_row(toast_row)
+
+        lay.addWidget(a_card)
+        lay.addStretch(1)
+        return page
+
+    # -----------------------------------------------------------------------
+    # Page 3: Engines & GitHub Releases Updates
+    # -----------------------------------------------------------------------
+    def _build_engines_page(self) -> QWidget:
+        page, lay = self._wrap_scroll_page(
+            "引擎與更新",
+            "三層離線轉檔引擎自動偵測狀態，以及 GitHub Releases 版本更新設定",
+        )
+
+        e_hdr = QLabel("本機轉檔引擎（免裝 Office / FFmpeg 亦可運作）")
+        e_hdr.setObjectName("GroupHeader")
+        lay.addWidget(e_hdr)
+
+        e_card = AppleGroupedCard(self.tokens)
 
         ffmpeg_ok = find_ffmpeg() is not None
         office_ok = any(
@@ -441,99 +653,142 @@ class MainWindow(QMainWindow):
         lo_path = find_libreoffice(self.settings.libreoffice_path)
 
         engines = [
-            ("影音引擎 (內建 FFmpeg)", ffmpeg_ok, "已內建就緒" if ffmpeg_ok else "未找到"),
-            ("原生 Office / WPS COM", office_ok, "已偵測（優先使用 100% 原版排版）" if office_ok else "未安裝（自動改用內建免安裝引擎）"),
-            ("內建免安裝 PDF 引擎 (Edge)", edge_ok, "系統內建就緒（無 Office 裸機保底）" if edge_ok else "未偵測到 Edge"),
-            ("LibreOffice 選配高還原引擎", lo_path is not None, str(lo_path) if lo_path else "未安裝（選配，可支援舊版 .doc/.xls/.ppt）"),
+            ("影音轉檔引擎（內建 FFmpeg）", "已內建就緒" if ffmpeg_ok else "未找到元件", ffmpeg_ok),
+            ("原生 Office / WPS COM", "已偵測（優先使用 100% 原版排版）" if office_ok else "未安裝（自動改用內建保底引擎）", office_ok),
+            ("內建免安裝 PDF 引擎（Edge）", "系統內建就緒（無 Office 裸機保底）" if edge_ok else "未偵測到 Edge", edge_ok),
+            ("LibreOffice 選配高還原引擎", str(lo_path) if lo_path else "未安裝（選配，可支援舊版 .doc / .xls / .ppt）", lo_path is not None),
         ]
-        for label, ok, detail in engines:
-            row = QHBoxLayout()
-            ic = QLabel()
-            ic.setPixmap(load_svg_pixmap("circle-check" if ok else "info", "#4ADE80" if ok else "#94A3B8", 16))
-            row.addWidget(ic)
-            lbl = QLabel(f"<b>{label}</b>：{detail}")
-            lbl.setWordWrap(True)
-            row.addWidget(lbl, 1)
-            e_lay.addLayout(row)
 
-        # Optional custom LibreOffice path row
-        lo_row = QHBoxLayout()
+        for name, detail, ok in engines:
+            row = QWidget()
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(16, 11, 16, 11)
+            rl.setSpacing(12)
+
+            dot = QLabel()
+            dot.setFixedSize(9, 9)
+            dot_col = self.tokens.green if ok else "#8E8E93"
+            dot.setStyleSheet(f"background-color: {dot_col}; border-radius: 4px;")
+            rl.addWidget(dot)
+
+            col = QVBoxLayout()
+            col.setSpacing(1)
+            n_lbl = QLabel(name)
+            n_lbl.setObjectName("RowTitle")
+            d_lbl = QLabel(detail)
+            d_lbl.setObjectName("RowSubtitle")
+            d_lbl.setWordWrap(True)
+            col.addWidget(n_lbl)
+            col.addWidget(d_lbl)
+            rl.addLayout(col, 1)
+            e_card.add_row(row, indent_divider=37)
+
+        # Custom LibreOffice path row
+        lo_row = QWidget()
+        lo_lay = QHBoxLayout(lo_row)
+        lo_lay.setContentsMargins(16, 11, 16, 11)
+        lo_lay.setSpacing(8)
         self.lo_edit = QLineEdit(self.settings.libreoffice_path)
         self.lo_edit.setPlaceholderText("（選填）手動指定 soffice.exe 路徑，留空則自動偵測")
-        lo_browse = QPushButton("瀏覽...")
+        lo_browse = QPushButton("瀏覽")
         lo_browse.setObjectName("SecondaryBtn")
+        lo_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         lo_browse.clicked.connect(self._browse_libreoffice)
         lo_dl = QPushButton("下載 LibreOffice")
         lo_dl.setObjectName("SecondaryBtn")
-        lo_dl.setIcon(load_svg_icon("download", "#38BDF8", 15))
+        lo_dl.setIcon(load_svg_icon("download", self.tokens.accent_text, 14))
+        lo_dl.setCursor(Qt.CursorShape.PointingHandCursor)
         lo_dl.clicked.connect(lambda: webbrowser.open("https://www.libreoffice.org/download/download-libreoffice/"))
-        lo_row.addWidget(self.lo_edit, 1)
-        lo_row.addWidget(lo_browse)
-        lo_row.addWidget(lo_dl)
-        e_lay.addLayout(lo_row)
+        lo_lay.addWidget(self.lo_edit, 1)
+        lo_lay.addWidget(lo_browse)
+        lo_lay.addWidget(lo_dl)
+        e_card.add_row(lo_row, indent_divider=16)
 
         lay.addWidget(e_card)
 
-        # Software update card (GitHub Releases)
-        u_card = QFrame()
-        u_card.setObjectName("Card")
-        u_lay = QHBoxLayout(u_card)
-        u_lay.setContentsMargins(16, 12, 16, 12)
-        u_lay.setSpacing(12)
+        # Software Update card
+        u_hdr = QLabel("軟體更新")
+        u_hdr.setObjectName("GroupHeader")
+        lay.addWidget(u_hdr)
 
-        u_icon = QLabel()
-        u_icon.setPixmap(load_svg_pixmap("circle-arrow-up", "#38BDF8", 20))
-        u_lay.addWidget(u_icon)
+        u_card = AppleGroupedCard(self.tokens)
 
+        u_row1 = QWidget()
+        ul1 = QHBoxLayout(u_row1)
+        ul1.setContentsMargins(16, 11, 16, 11)
+        ul1.setSpacing(12)
         u_col = QVBoxLayout()
-        u_col.setSpacing(4)
-        u_title = QLabel(f"軟體更新（目前版本 v{APP_VERSION}）")
-        u_title.setObjectName("SectionTitle")
-        u_col.addWidget(u_title)
+        u_col.setSpacing(1)
+        ut = QLabel("每次開啟時自動檢查更新")
+        ut.setObjectName("RowTitle")
+        us = QLabel("透過 GitHub Releases 檢查最新版本，絕不強制升級")
+        us.setObjectName("RowSubtitle")
+        u_col.addWidget(ut)
+        u_col.addWidget(us)
+        self.auto_update_toggle = AppleToggleSwitch(self.tokens, checked=self.settings.check_updates_on_launch)
+        self.auto_update_toggle.toggled.connect(self._on_auto_update_toggled)
+        ul1.addLayout(u_col, 1)
+        ul1.addWidget(self.auto_update_toggle)
+        u_card.add_row(u_row1)
 
-        self.auto_update_cb = QCheckBox("每次開啟時自動檢查更新（透過 GitHub Releases，不強制升級）")
-        self.auto_update_cb.setChecked(self.settings.check_updates_on_launch)
-        self.auto_update_cb.toggled.connect(self._on_auto_update_toggled)
-        u_col.addWidget(self.auto_update_cb)
-        u_lay.addLayout(u_col, 1)
-
+        u_row2 = QWidget()
+        ul2 = QHBoxLayout(u_row2)
+        ul2.setContentsMargins(16, 11, 16, 11)
+        ul2.setSpacing(12)
+        v_col = QVBoxLayout()
+        v_col.setSpacing(1)
+        vt = QLabel(f"目前安裝版本：v{APP_VERSION}")
+        vt.setObjectName("RowTitle")
+        vs = QLabel("檢查 GitHub Releases 是否有新版安裝檔")
+        vs.setObjectName("RowSubtitle")
+        v_col.addWidget(vt)
+        v_col.addWidget(vs)
         self.check_update_btn = QPushButton("手動檢查更新")
         self.check_update_btn.setObjectName("SecondaryBtn")
-        self.check_update_btn.setIcon(load_svg_icon("refresh-cw", "#38BDF8", 15))
+        self.check_update_btn.setIcon(load_svg_icon("refresh-cw", self.tokens.accent_text, 14))
         self.check_update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_update_btn.clicked.connect(lambda: self._start_update_check(manual=True))
-        u_lay.addWidget(self.check_update_btn)
+        ul2.addLayout(v_col, 1)
+        ul2.addWidget(self.check_update_btn)
+        u_card.add_row(u_row2)
 
         lay.addWidget(u_card)
         lay.addStretch(1)
-        scroll.setWidget(page)
-        outer_lay.addWidget(scroll)
-        return outer_page
+        return page
 
-    def _build_footer(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(10)
+    # -----------------------------------------------------------------------
+    # Bottom Action Bar (1 prominent accent button + subtle destructive ghost)
+    # -----------------------------------------------------------------------
+    def _build_bottom_bar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("BottomBar")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(20, 12, 20, 12)
+        lay.setSpacing(10)
 
         self.remove_btn = QPushButton("移除所有右鍵選單")
-        self.remove_btn.setObjectName("DangerBtn")
-        self.remove_btn.setIcon(load_svg_icon("trash-2", "#FCA5A5", 16))
+        self.remove_btn.setObjectName("DestructiveGhostBtn")
+        self.remove_btn.setIcon(load_svg_icon("trash-2", self.tokens.red_text, 15))
         self.remove_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.remove_btn.clicked.connect(self._on_unregister)
-        row.addWidget(self.remove_btn)
+        lay.addWidget(self.remove_btn)
 
-        row.addStretch(1)
+        lay.addStretch(1)
 
         self.apply_btn = QPushButton("儲存並套用右鍵選單")
-        self.apply_btn.setObjectName("PrimaryBtn")
-        self.apply_btn.setIcon(load_svg_icon("shield-check", "#FFFFFF", 16))
+        self.apply_btn.setObjectName("ProminentBtn")
+        self.apply_btn.setIcon(load_svg_icon("shield-check", "#FFFFFF", 15))
         self.apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.apply_btn.clicked.connect(self._on_apply)
-        row.addWidget(self.apply_btn)
-        return row
+        lay.addWidget(self.apply_btn)
+        return bar
 
+    # -----------------------------------------------------------------------
+    # Actions & State
+    # -----------------------------------------------------------------------
     def _set_all_categories(self, checked: bool) -> None:
-        for cb in self._cat_checks.values():
-            cb.setChecked(checked)
+        for toggle in self._cat_toggles.values():
+            toggle.setChecked(checked)
 
     def _browse_libreoffice(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -545,15 +800,15 @@ class MainWindow(QMainWindow):
     def _collect_settings(self) -> AppSettings:
         dpi_values = [150, 200, 300]
         return AppSettings(
-            enabled_categories=[cid for cid, cb in self._cat_checks.items() if cb.isChecked()],
-            menu_style="scheme1" if self.rb_scheme1.isChecked() else "scheme2",
+            enabled_categories=[cid for cid, tg in self._cat_toggles.items() if tg.isChecked()],
+            menu_style="scheme1" if self.mode_segment.current_index() == 1 else "scheme2",
             jpg_quality=self.jpg_slider.value(),
             webp_quality=self.webp_slider.value(),
             mp3_bitrate=self.mp3_combo.currentText(),
             pdf_dpi=dpi_values[max(0, self.dpi_combo.currentIndex())],
-            auto_close_toast=self.auto_close_cb.isChecked(),
+            auto_close_toast=self.auto_close_toggle.isChecked(),
             libreoffice_path=self.lo_edit.text().strip(),
-            check_updates_on_launch=self.auto_update_cb.isChecked(),
+            check_updates_on_launch=self.auto_update_toggle.isChecked(),
             skipped_update_version=self.settings.skipped_update_version,
         )
 
@@ -565,35 +820,24 @@ class MainWindow(QMainWindow):
 
         if is_windows_11():
             mode_txt = "傳統右鍵模式" if forced_classic else "新版右鍵模式"
-            detail = (
-                f"系統：{win_label}（{mode_txt}）  |  "
-                f"傳統選單：{'已啟用' if classic_on else '未註冊'}  |  "
-                f"Win11 新版第一層選單：{'已啟用' if modern_on else '未註冊'}"
+            self.status_lbl.setText(
+                f"{win_label}（{mode_txt}）\n傳統：{'已啟用' if classic_on else '未註冊'} · 新版：{'已啟用' if modern_on else '未註冊'}"
             )
         else:
-            detail = f"系統：{win_label}  |  右鍵選單：{'已啟用' if classic_on else '未註冊'}"
-        self.status_lbl.setText(detail)
+            self.status_lbl.setText(f"{win_label}\n右鍵選單：{'已啟用' if classic_on else '未註冊'}")
 
         if classic_on or modern_on:
             self.badge_lbl.setText("右鍵選單已啟用")
-            self.badge_lbl.setStyleSheet(
-                "background-color: #162B24; color: #4ADE80; border: 1px solid #166534; "
-                "border-radius: 12px; padding: 5px 12px; font-weight: 600; font-size: 12px;"
-            )
+            self.status_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px; border: none;")
         else:
             self.badge_lbl.setText("尚未註冊右鍵")
-            self.badge_lbl.setStyleSheet(
-                "background-color: #2B2118; color: #FBBF24; border: 1px solid #92400E; "
-                "border-radius: 12px; padding: 5px 12px; font-weight: 600; font-size: 12px;"
-            )
+            self.status_dot.setStyleSheet("background-color: #FF9F0A; border-radius: 4px; border: none;")
 
     def _on_apply(self) -> None:
         self.settings = self._collect_settings()
         self.settings.save()
         ext_count, modern_ok, modern_msg = register_all(self.settings)
         self._refresh_status()
-        if self.settings.check_updates_on_launch and os.environ.get("QUICKCONVERT_NO_UPDATE_CHECK") != "1":
-            QTimer.singleShot(900, lambda: self._start_update_check(manual=False))
         msg = f"已套用設定並註冊 {ext_count} 種檔案副檔名的右鍵選單。\n{modern_msg}"
         if modern_ok:
             QMessageBox.information(self, APP_DISPLAY_NAME, msg)
@@ -601,7 +845,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self,
                 APP_DISPLAY_NAME,
-                msg + "\n\n提示：傳統右鍵選單已立即生效；若需啟用 Win11 新版第一層右鍵，請使用安裝程式重新安裝以匯入本機憑證。",
+                msg + "\n\n提示：傳統右鍵選單已立即生效；若需啟用 Win11 新版第一層右鍵，請使用安裝程式重新安裝以匯入憑證。",
             )
 
     def _on_auto_update_toggled(self, checked: bool) -> None:
@@ -636,7 +880,7 @@ class MainWindow(QMainWindow):
             self.settings.save()
         elif dlg.chosen_action == UpdateDialog.ACTION_DISABLE:
             self.settings.check_updates_on_launch = False
-            self.auto_update_cb.setChecked(False)
+            self.auto_update_toggle.setChecked(False)
             self.settings.save()
 
     def _on_up_to_date(self, latest_tag: str, manual: bool) -> None:
@@ -652,10 +896,17 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_DISPLAY_NAME, f"檢查更新失敗：\n{err_msg}")
 
     def _on_unregister(self) -> None:
+        reply = QMessageBox.question(
+            self,
+            APP_DISPLAY_NAME,
+            "確定要移除檔案總管中的所有 QuickConvert 右鍵選單嗎？\n（可隨時再點擊「儲存並套用右鍵選單」恢復）",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
         unregister_all()
         self._refresh_status()
-        if self.settings.check_updates_on_launch and os.environ.get("QUICKCONVERT_NO_UPDATE_CHECK") != "1":
-            QTimer.singleShot(900, lambda: self._start_update_check(manual=False))
         QMessageBox.information(self, APP_DISPLAY_NAME, "已完整移除所有 QuickConvert 右鍵選單項目。")
 
     def _handle_dropped_files(self, paths: list[str]) -> None:

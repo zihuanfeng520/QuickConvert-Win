@@ -14,7 +14,7 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
 
 | 版本 | 適用系統 | 安裝檔下載 | 說明 |
 | :--- | :--- | :--- | :--- |
-| **v1.0.0** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.0.0.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.0.0/QuickConvert_Setup_v1.0.0.exe) | 傳統精靈安裝檔（內建 FFmpeg 與所有離線引擎，安裝至 Program Files 並加入「新增或移除程式」） |
+| **v1.1.0** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.1.0.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.1.0/QuickConvert_Setup_v1.1.0.exe) | 傳統精靈安裝檔（Apple HIG 雙欄介面、自動跟隨系統深淺色、內建 FFmpeg 與所有離線引擎） |
 
 ![QuickConvert 主介面預覽](./docs/media/hero.png)
 
@@ -30,6 +30,8 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
   - **Office 轉 PDF 三層智慧降級引擎**：優先呼叫本機 Microsoft Office / WPS COM（100% 原版排版）→ 次之自動呼叫 LibreOffice → 全無安裝的裸機自動改用內建純程式解析器搭配系統內建 Microsoft Edge 無頭渲染產出 PDF。
 - **多選批次佇列 ＋ 右下角無黑窗進度小卡**
   - 同時框選多個檔案執行右鍵轉換時，透過 Windows Named Pipe 自動彙整進同一個右下角浮動進度卡片依序處理，不閃黑窗、不卡頓，絕不覆蓋原檔（同名自動遞增 `_1`、`_2`）。
+- **Apple HIG 系統設定級介面（自動跟隨深／淺色模式）**
+  - 採用 macOS System Settings 風格雙欄側邊導覽、內縮分組列表（1px 細線分隔）、滑順動畫膠囊開關與分段控制項、Windows 11 原生 DWM 深色標題列，全程採用開源 Lucide SVG 向量圖示（零 Emoji）。
 - **乾淨移除 & 非侵入式更新提醒**
   - 透過 Windows「新增或移除程式」即可一次清除登錄檔、Win11 套件與憑證。
   - 內建 GitHub Releases 檢查更新功能，支援開關自動檢查、手動檢查、略過指定版本。
@@ -54,9 +56,13 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
 
 ## 畫面預覽
 
-| 轉檔品質、三層引擎狀態與軟體更新 | 右下角背景批次進度浮動卡片 |
+| 轉檔品質與通知設定 | 三層離線引擎狀態與自動更新 |
 | :---: | :---: |
-| ![轉檔品質與引擎設定](./docs/media/feature-engines.png) | ![右下角轉檔進度卡片](./docs/media/feature-toast.png) |
+| ![轉檔品質設定](./docs/media/feature-quality.png) | ![三層引擎與軟體更新](./docs/media/feature-engines.png) |
+
+### 右下角背景批次進度浮動卡片
+
+![右下角轉檔進度卡片](./docs/media/feature-toast.png)
 
 ---
 
@@ -79,7 +85,7 @@ python -m venv .venv
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ```
-編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.0.0.exe`。
+編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.1.0.exe`。
 
 ---
 

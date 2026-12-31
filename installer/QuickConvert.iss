@@ -1,7 +1,7 @@
 ﻿; QuickConvert Inno Setup 6 Installer Script (Windows 10 & Windows 11 x64)
 #define MyAppName "快速轉檔 QuickConvert"
 #define MyAppShortName "QuickConvert"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "QuickConvert Open Tools"
 #define MyAppExeName "QuickConvert.exe"
 
