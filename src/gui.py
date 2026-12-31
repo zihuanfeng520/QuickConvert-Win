@@ -293,7 +293,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(f"{APP_DISPLAY_NAME}  v{APP_VERSION}")
         self.resize(880, 770)
-        self.setMinimumSize(760, 600)
+        self.setMinimumSize(820, 600)
         icon_path = get_app_icon_path()
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -417,6 +417,7 @@ class MainWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         inner = QWidget()
         lay = QVBoxLayout(inner)
         lay.setContentsMargins(24, 20, 24, 20)
@@ -445,7 +446,10 @@ class MainWindow(QMainWindow):
             "管理檔案總管右鍵樣式與各類檔案的快速轉換項目",
         )
 
-        # Segmented control card
+        # 1. Quick drag-and-drop test zone at top
+        lay.addWidget(DropTestZone(self.tokens, self._handle_dropped_files))
+
+        # 2. Segmented control card (方案 1 on left, 方案 2 on right)
         mode_hdr = QLabel("選單呈現模式")
         mode_hdr.setObjectName("GroupHeader")
         lay.addWidget(mode_hdr)
@@ -456,9 +460,9 @@ class MainWindow(QMainWindow):
         mr_lay.setContentsMargins(16, 13, 16, 13)
         mr_lay.setSpacing(10)
 
-        init_idx = 1 if self.settings.menu_style == "scheme1" else 0
+        init_idx = 0 if self.settings.menu_style == "scheme1" else 1
         self.mode_segment = AppleSegmentedControl(
-            ["方案 2：最常用直接單擊 ＋ 快速轉檔 >", "方案 1：單一「快速轉檔 >」精簡展開"],
+            ["方案 1：單一「快速轉檔 >」精簡展開", "方案 2：最常用直接單擊 ＋ 快速轉檔 >"],
             self.tokens,
             selected_index=init_idx,
         )
@@ -471,7 +475,7 @@ class MainWindow(QMainWindow):
         mode_card.add_row(mode_row)
         lay.addWidget(mode_card)
 
-        # Categories inset grouped list
+        # 3. Categories inset grouped list (individual feature toggles)
         cat_bar = QHBoxLayout()
         cat_bar.setContentsMargins(0, 4, 0, 0)
         cat_hdr = QLabel("支援檔案類型（依副檔名自動顯示對應選項）")
@@ -507,6 +511,7 @@ class MainWindow(QMainWindow):
             t1.setObjectName("RowTitle")
             t2 = QLabel(cat.description)
             t2.setObjectName("RowSubtitle")
+            t2.setWordWrap(True)
             txt_col.addWidget(t1)
             txt_col.addWidget(t2)
             r_lay.addLayout(txt_col, 1)
@@ -518,7 +523,6 @@ class MainWindow(QMainWindow):
             cat_card.add_row(row, indent_divider=54)
 
         lay.addWidget(cat_card)
-        lay.addWidget(DropTestZone(self.tokens, self._handle_dropped_files))
         lay.addStretch(1)
         return page
 
@@ -723,14 +727,14 @@ class MainWindow(QMainWindow):
         lo_txt_col.addWidget(self.lo_detail_lbl)
         ls_lay.addLayout(lo_txt_col, 1)
 
-        self.lo_install_btn = QPushButton("一鍵下載安裝 (359 MB)")
+        self.lo_install_btn = QPushButton("一鍵安裝 (359 MB)")
         self.lo_install_btn.setObjectName("SecondaryBtn")
         self.lo_install_btn.setIcon(load_svg_icon("download", self.tokens.accent_text, 14))
         self.lo_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.lo_install_btn.clicked.connect(self._on_install_libreoffice)
         ls_lay.addWidget(self.lo_install_btn)
 
-        self.lo_uninstall_btn = QPushButton("卸載免安裝版")
+        self.lo_uninstall_btn = QPushButton("卸載")
         self.lo_uninstall_btn.setObjectName("DestructiveGhostBtn")
         self.lo_uninstall_btn.setIcon(load_svg_icon("trash-2", self.tokens.red_text, 14))
         self.lo_uninstall_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -881,19 +885,19 @@ class MainWindow(QMainWindow):
             mb = get_managed_libreoffice_size_mb()
             self.lo_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px;")
             self.lo_detail_lbl.setText(f"已安裝免安裝版（約 {mb:.0f} MB，解除安裝本軟體時會自動一併移除）")
-            self.lo_install_btn.setText("重新下載安裝")
+            self.lo_install_btn.setText("重新安裝")
             self.lo_install_btn.setEnabled(not busy)
             self.lo_uninstall_btn.setEnabled(not busy)
         elif custom_or_sys:
             self.lo_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px;")
             self.lo_detail_lbl.setText(f"已偵測到本機版：{custom_or_sys}")
-            self.lo_install_btn.setText("一鍵下載免安裝版 (359 MB)")
+            self.lo_install_btn.setText("安裝免安裝版 (359 MB)")
             self.lo_install_btn.setEnabled(not busy)
             self.lo_uninstall_btn.setEnabled(False)
         else:
             self.lo_dot.setStyleSheet("background-color: #8E8E93; border-radius: 4px;")
             self.lo_detail_lbl.setText("未安裝（下載約 359 MB、解壓後約 1.5 GB，支援舊版 .doc / .xls / .ppt）")
-            self.lo_install_btn.setText("一鍵下載安裝 (359 MB)")
+            self.lo_install_btn.setText("一鍵安裝 (359 MB)")
             self.lo_install_btn.setEnabled(not busy)
             self.lo_uninstall_btn.setEnabled(False)
 
@@ -983,7 +987,7 @@ class MainWindow(QMainWindow):
         dpi_values = [150, 200, 300]
         return AppSettings(
             enabled_categories=[cid for cid, tg in self._cat_toggles.items() if tg.isChecked()],
-            menu_style="scheme1" if self.mode_segment.current_index() == 1 else "scheme2",
+            menu_style="scheme1" if self.mode_segment.current_index() == 0 else "scheme2",
             jpg_quality=self.jpg_slider.value(),
             webp_quality=self.webp_slider.value(),
             mp3_bitrate=self.mp3_combo.currentText(),

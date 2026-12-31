@@ -2,7 +2,7 @@
 
 APP_NAME = "QuickConvert"
 APP_DISPLAY_NAME = "快速轉檔 QuickConvert"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 APP_PUBLISHER = "QuickConvert Open Tools"
 
 GITHUB_REPO = "zihuanfeng520/QuickConvert-Win"
