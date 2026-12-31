@@ -1,6 +1,7 @@
 """PDF conversions: PDF -> Word (.docx), PNG/JPG per page, and TXT (zero Office required)."""
 from __future__ import annotations
 
+import gc
 import logging
 from pathlib import Path
 from typing import Optional
@@ -60,6 +61,9 @@ def _pdf_to_docx_via_word_com(src: Path, out: Path) -> None:
                 word.Quit()
         except Exception:
             pass
+        doc = None
+        word = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
 

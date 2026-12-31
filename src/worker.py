@@ -1,6 +1,7 @@
 """Multi-file IPC queue worker + Apple Notification HUD-style bottom-right progress card."""
 from __future__ import annotations
 
+import gc
 import json
 import os
 import subprocess
@@ -106,9 +107,10 @@ class ConversionThread(QThread):
 class ProgressToastWindow(QWidget):
     """Apple macOS Notification HUD-inspired floating conversion progress card."""
 
-    def __init__(self, settings: AppSettings) -> None:
+    def __init__(self, settings: AppSettings, standalone: bool = False) -> None:
         super().__init__()
         self.settings = settings
+        self._standalone = standalone
         self.tokens = DARK_TOKENS if is_system_dark_mode() else LIGHT_TOKENS
         self._last_output_path = ""
         self._hovered = False
@@ -377,10 +379,25 @@ class ProgressToastWindow(QWidget):
 
     def closeEvent(self, event) -> None:
         try:
-            self.server.close()
+            self.close_timer.stop()
         except Exception:
             pass
+        try:
+            self.server.close()
+            QLocalServer.removeServer(_pipe_name())
+        except Exception:
+            pass
+        try:
+            if self.worker.isRunning():
+                self.worker.wait(2000)
+        except Exception:
+            pass
+        gc.collect()
         super().closeEvent(event)
+        if self._standalone:
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
 
 
 def run_convert_cli(target_id: str, files: List[str]) -> int:
@@ -388,7 +405,9 @@ def run_convert_cli(target_id: str, files: List[str]) -> int:
     if try_forward_to_running_worker(target_id, files):
         return 0
     settings = AppSettings.load()
-    win = ProgressToastWindow(settings)
+    win = ProgressToastWindow(settings, standalone=True)
     win.show()
     win.add_jobs(target_id, files)
-    return app.exec()
+    code = app.exec()
+    gc.collect()
+    return code

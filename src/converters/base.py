@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 import winreg
 from pathlib import Path
 from typing import Callable, Optional
@@ -123,9 +124,10 @@ def is_com_progid_installed(prog_id: str) -> bool:
 
 
 def run_hidden(cmd: list[str], timeout: Optional[int] = None) -> subprocess.CompletedProcess:
-    """Run subprocess silently without flashing a console window."""
+    """Run subprocess silently without flashing a console window or locking user folders."""
     return subprocess.run(
         cmd,
+        cwd=tempfile.gettempdir(),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

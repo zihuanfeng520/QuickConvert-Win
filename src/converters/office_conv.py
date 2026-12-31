@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import gc
 import html
 import re
 import tempfile
@@ -99,6 +100,9 @@ def _word_com_convert(src: Path, out: Path, file_format: int) -> bool:
                 app.Quit()
         except Exception:
             pass
+        doc = None
+        app = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
 
@@ -138,6 +142,9 @@ def _excel_com_to_pdf(src: Path, out: Path) -> bool:
                 app.Quit()
         except Exception:
             pass
+        wb = None
+        app = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
 
@@ -176,6 +183,9 @@ def _excel_com_save_as(src: Path, out: Path, file_format: int) -> bool:
                 app.Quit()
         except Exception:
             pass
+        wb = None
+        app = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
 
@@ -210,6 +220,9 @@ def _ppt_com_convert(src: Path, out: Path, save_format: int) -> bool:
                 app.Quit()
         except Exception:
             pass
+        pres = None
+        app = None
+        gc.collect()
         pythoncom.CoUninitialize()
 
 

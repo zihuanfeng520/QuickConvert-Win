@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import tempfile
+from pathlib import Path
 from typing import List
 
 from .config import AppSettings
@@ -26,6 +29,13 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("files", nargs="*", help="Input file paths")
 
     args = parser.parse_args(argv)
+
+    # Resolve all file paths BEFORE detaching working directory so Explorer's folder is NEVER locked!
+    resolved_files = [str(Path(f).resolve()) for f in args.files]
+    try:
+        os.chdir(tempfile.gettempdir())
+    except OSError:
+        pass
 
     if args.install_cert:
         ok, msg = install_local_certificate()
@@ -54,11 +64,11 @@ def main(argv: List[str] | None = None) -> int:
         return 0
 
     if args.convert:
-        if not args.target or not args.files:
+        if not args.target or not resolved_files:
             return 2
         from .worker import run_convert_cli
 
-        return run_convert_cli(args.target, args.files)
+        return run_convert_cli(args.target, resolved_files)
 
     from .gui import run_gui
 

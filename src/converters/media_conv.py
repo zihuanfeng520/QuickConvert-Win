@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -22,6 +23,7 @@ _OUT_TIME_RE = re.compile(r"out_time_ms=(\d+)")
 def _probe_duration_seconds(ffmpeg: Path, src: Path) -> float:
     proc = subprocess.run(
         [str(ffmpeg), "-hide_banner", "-i", str(src)],
+        cwd=tempfile.gettempdir(),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -56,6 +58,7 @@ def _run_ffmpeg_with_progress(
     ]
     proc = subprocess.Popen(
         cmd,
+        cwd=tempfile.gettempdir(),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

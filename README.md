@@ -14,7 +14,7 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
 
 | 版本 | 適用系統 | 安裝檔下載 | 說明 |
 | :--- | :--- | :--- | :--- |
-| **v1.1.0** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.1.0.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.1.0/QuickConvert_Setup_v1.1.0.exe) | 傳統精靈安裝檔（Apple HIG 雙欄介面、自動跟隨系統深淺色、內建 FFmpeg 與所有離線引擎） |
+| **v1.1.1** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.1.1.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.1.1/QuickConvert_Setup_v1.1.1.exe) | 傳統精靈安裝檔（Apple HIG 雙欄介面、自動跟隨系統深淺色、修正背景佔用資料夾問題、內建 FFmpeg 與所有離線引擎） |
 
 ![QuickConvert 主介面預覽](./docs/media/hero.png)
 
@@ -85,7 +85,7 @@ python -m venv .venv
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ```
-編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.1.0.exe`。
+編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.1.1.exe`。
 
 ---
 

@@ -150,6 +150,7 @@ static void LaunchConvertCommand(const std::wstring& targetId, IShellItemArray* 
     std::vector<wchar_t> mutableCmd(cmdLine.begin(), cmdLine.end());
     mutableCmd.push_back(L'\0');
 
+    std::wstring workDir = GetInstallRootDir();
     if (CreateProcessW(
             exePath.c_str(),
             mutableCmd.data(),
@@ -158,7 +159,7 @@ static void LaunchConvertCommand(const std::wstring& targetId, IShellItemArray* 
             FALSE,
             CREATE_NO_WINDOW,
             nullptr,
-            nullptr,
+            workDir.empty() ? nullptr : workDir.c_str(),
             &si,
             &pi)) {
         CloseHandle(pi.hProcess);
