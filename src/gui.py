@@ -723,7 +723,7 @@ class MainWindow(QMainWindow):
         lo_txt_col.addWidget(self.lo_detail_lbl)
         ls_lay.addLayout(lo_txt_col, 1)
 
-        self.lo_install_btn = QPushButton("一鍵下載安裝 (275 MB)")
+        self.lo_install_btn = QPushButton("一鍵下載安裝 (359 MB)")
         self.lo_install_btn.setObjectName("SecondaryBtn")
         self.lo_install_btn.setIcon(load_svg_icon("download", self.tokens.accent_text, 14))
         self.lo_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -887,13 +887,13 @@ class MainWindow(QMainWindow):
         elif custom_or_sys:
             self.lo_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px;")
             self.lo_detail_lbl.setText(f"已偵測到本機版：{custom_or_sys}")
-            self.lo_install_btn.setText("一鍵下載免安裝版 (275 MB)")
+            self.lo_install_btn.setText("一鍵下載免安裝版 (359 MB)")
             self.lo_install_btn.setEnabled(not busy)
             self.lo_uninstall_btn.setEnabled(False)
         else:
             self.lo_dot.setStyleSheet("background-color: #8E8E93; border-radius: 4px;")
-            self.lo_detail_lbl.setText("未安裝（下載約 275 MB、解壓後約 708 MB，支援舊版 .doc / .xls / .ppt）")
-            self.lo_install_btn.setText("一鍵下載安裝 (275 MB)")
+            self.lo_detail_lbl.setText("未安裝（下載約 359 MB、解壓後約 803 MB，支援舊版 .doc / .xls / .ppt）")
+            self.lo_install_btn.setText("一鍵下載安裝 (359 MB)")
             self.lo_install_btn.setEnabled(not busy)
             self.lo_uninstall_btn.setEnabled(False)
 
@@ -903,9 +903,9 @@ class MainWindow(QMainWindow):
         reply = QMessageBox.question(
             self,
             APP_DISPLAY_NAME,
-            "將從 LibreOffice 官方伺服器自動下載免安裝版（下載約 275 MB，解壓後佔用約 708 MB）並安裝至本機使用者目錄：\n"
+            "將從 LibreOffice 官方伺服器自動下載 64 位元免安裝引擎（下載約 359 MB，解壓後佔用約 803 MB）並安裝至本機使用者目錄：\n"
             "%LOCALAPPDATA%\\QuickConvert\\LibreOffice\n\n"
-            "• 全程免開瀏覽器、不影響系統登錄檔\n"
+            "• 全程免開瀏覽器、強制背景靜默解壓、不影響系統登錄檔\n"
             "• 日後可在設定頁單獨卸載，解除安裝 QuickConvert 時也會自動一併刪除\n\n"
             "確定要開始下載安裝嗎？",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
