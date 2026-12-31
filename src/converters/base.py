@@ -84,7 +84,9 @@ def find_edge() -> Optional[Path]:
 
 
 def find_libreoffice(custom_path: str = "") -> Optional[Path]:
-    """Locate LibreOffice soffice.exe (custom setting, app-downloaded portable, or system install)."""
+    """Locate LibreOffice soffice.exe (custom setting, app-managed portable, or system install)."""
+    from ..lo_manager import find_managed_soffice
+
     candidates: list[Path] = []
     if custom_path:
         p = Path(custom_path)
@@ -92,21 +94,24 @@ def find_libreoffice(custom_path: str = "") -> Optional[Path]:
             candidates.append(p)
         elif (p / "program" / "soffice.exe").is_file():
             candidates.append(p / "program" / "soffice.exe")
+        elif (p / "App" / "libreoffice" / "program" / "soffice.exe").is_file():
+            candidates.append(p / "App" / "libreoffice" / "program" / "soffice.exe")
 
-    # App-managed portable LibreOffice location
-    local_base = Path(os.environ.get("LOCALAPPDATA", str(get_user_data_dir()))) / "QuickConvert" / "LibreOffice"
-    candidates.extend([
-        local_base / "program" / "soffice.exe",
-        local_base / "App" / "libreoffice" / "program" / "soffice.exe",
-        get_app_dir() / "LibreOffice" / "program" / "soffice.exe",
-    ])
+    for c in candidates:
+        if c.is_file():
+            return c
 
+    managed = find_managed_soffice()
+    if managed:
+        return managed
+
+    sys_candidates = [get_app_dir() / "LibreOffice" / "program" / "soffice.exe"]
     for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
         base = os.environ.get(env_key)
         if base:
-            candidates.append(Path(base) / "LibreOffice" / "program" / "soffice.exe")
+            sys_candidates.append(Path(base) / "LibreOffice" / "program" / "soffice.exe")
 
-    for c in candidates:
+    for c in sys_candidates:
         if c.is_file():
             return c
 

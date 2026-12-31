@@ -14,7 +14,7 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
 
 | 版本 | 適用系統 | 安裝檔下載 | 說明 |
 | :--- | :--- | :--- | :--- |
-| **v1.1.1** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.1.1.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.1.1/QuickConvert_Setup_v1.1.1.exe) | 傳統精靈安裝檔（Apple HIG 雙欄介面、自動跟隨系統深淺色、修正背景佔用資料夾問題、內建 FFmpeg 與所有離線引擎） |
+| **v1.2.0** | Windows 10 / 11 (64-bit) | [QuickConvert_Setup_v1.2.0.exe](https://github.com/zihuanfeng520/QuickConvert-Win/releases/download/v1.2.0/QuickConvert_Setup_v1.2.0.exe) | 傳統精靈安裝檔（Apple HIG 雙欄介面、App 內一鍵安裝／卸載 LibreOffice 免安裝版、內建 FFmpeg 與所有離線引擎） |
 
 ![QuickConvert 主介面預覽](./docs/media/hero.png)
 
@@ -27,7 +27,7 @@ Windows 10 / Windows 11 原生檔案總管右鍵快速轉檔工具——對檔�
   - **Windows 11 最新版右鍵（第一層直接顯示）**：內建原生 C++ x64 靜態連結 COM Shell Extension（`IExplorerCommand` DLL）與 Sparse MSIX 套件，不藏在「顯示其他選項」，且自動偵測傳統右鍵模式以避免重複選單。
 - **零外部環境依賴（無 Office / 無 FFmpeg 裸機也能跑）**
   - 內建靜態版 `FFmpeg`、`Pillow`、`pillow-heif`、`PyMuPDF`、`pdf2docx`。
-  - **Office 轉 PDF 三層智慧降級引擎**：優先呼叫本機 Microsoft Office / WPS COM（100% 原版排版）→ 次之自動呼叫 LibreOffice → 全無安裝的裸機自動改用內建純程式解析器搭配系統內建 Microsoft Edge 無頭渲染產出 PDF。
+  - **Office 轉 PDF 三層智慧降級引擎**：優先呼叫本機 Microsoft Office / WPS COM（100% 原版排版）→ 次之自動呼叫 LibreOffice（可在「引擎與更新」頁面**一鍵背景靜默下載免安裝版**至 `%LOCALAPPDATA%\QuickConvert\LibreOffice`，無需開瀏覽器；支援隨時單獨卸載，解除安裝主程式時亦自動一併刪除）→ 全無安裝的裸機自動改用內建純程式解析器搭配系統內建 Microsoft Edge 無頭渲染產出 PDF。
 - **多選批次佇列 ＋ 右下角無黑窗進度小卡**
   - 同時框選多個檔案執行右鍵轉換時，透過 Windows Named Pipe 自動彙整進同一個右下角浮動進度卡片依序處理，不閃黑窗、不卡頓，絕不覆蓋原檔（同名自動遞增 `_1`、`_2`）。
 - **Apple HIG 系統設定級介面（自動跟隨深／淺色模式）**
@@ -85,7 +85,7 @@ python -m venv .venv
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ```
-編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.1.1.exe`。
+編譯完成後安裝檔會輸出至 `Release/QuickConvert_Setup_v1.2.0.exe`。
 
 ---
 

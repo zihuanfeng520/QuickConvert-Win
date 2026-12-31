@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -55,6 +56,12 @@ from .converters.base import (
 )
 from .dwm import apply_window_dwm_style, is_system_dark_mode
 from .icons import load_svg_icon, load_svg_pixmap
+from .lo_manager import (
+    LibreOfficeInstallWorker,
+    find_managed_soffice,
+    get_managed_libreoffice_size_mb,
+    remove_managed_libreoffice,
+)
 from .registrar import (
     is_classic_context_menu_forced,
     is_classic_menu_registered,
@@ -155,6 +162,20 @@ def _build_qss(t: ThemeTokens) -> str:
     }}
     QPushButton#DestructiveGhostBtn:hover {{
         background-color: rgba(255, 69, 58, 0.12);
+    }}
+    QPushButton#DestructiveGhostBtn:disabled {{
+        color: {t.label_tertiary};
+        background-color: transparent;
+    }}
+    QProgressBar#InlineProgress {{
+        background-color: {t.switch_off};
+        border: none;
+        border-radius: 3px;
+        height: 6px;
+    }}
+    QProgressBar#InlineProgress::chunk {{
+        background-color: {t.accent};
+        border-radius: 3px;
     }}
     QPushButton#LinkBtn {{
         background: transparent;
@@ -268,6 +289,7 @@ class MainWindow(QMainWindow):
         self._nav_buttons: List[SidebarNavButton] = []
         self._active_toast: ProgressToastWindow | None = None
         self._update_worker: UpdateCheckWorker | None = None
+        self._lo_worker: LibreOfficeInstallWorker | None = None
 
         self.setWindowTitle(f"{APP_DISPLAY_NAME}  v{APP_VERSION}")
         self.resize(880, 770)
@@ -650,13 +672,11 @@ class MainWindow(QMainWindow):
             for p in ("Word.Application", "KWPS.Application", "Excel.Application", "PowerPoint.Application")
         )
         edge_ok = find_edge() is not None
-        lo_path = find_libreoffice(self.settings.libreoffice_path)
 
         engines = [
             ("影音轉檔引擎（內建 FFmpeg）", "已內建就緒" if ffmpeg_ok else "未找到元件", ffmpeg_ok),
             ("原生 Office / WPS COM", "已偵測（優先使用 100% 原版排版）" if office_ok else "未安裝（自動改用內建保底引擎）", office_ok),
             ("內建免安裝 PDF 引擎（Edge）", "系統內建就緒（無 Office 裸機保底）" if edge_ok else "未偵測到 Edge", edge_ok),
-            ("LibreOffice 選配高還原引擎", str(lo_path) if lo_path else "未安裝（選配，可支援舊版 .doc / .xls / .ppt）", lo_path is not None),
         ]
 
         for name, detail, ok in engines:
@@ -683,27 +703,81 @@ class MainWindow(QMainWindow):
             rl.addLayout(col, 1)
             e_card.add_row(row, indent_divider=37)
 
+        # Dynamic LibreOffice Portable row
+        lo_status_row = QWidget()
+        ls_lay = QHBoxLayout(lo_status_row)
+        ls_lay.setContentsMargins(16, 11, 16, 11)
+        ls_lay.setSpacing(12)
+        self.lo_dot = QLabel()
+        self.lo_dot.setFixedSize(9, 9)
+        ls_lay.addWidget(self.lo_dot)
+
+        lo_txt_col = QVBoxLayout()
+        lo_txt_col.setSpacing(1)
+        lo_name = QLabel("LibreOffice 選配高還原引擎（免安裝版）")
+        lo_name.setObjectName("RowTitle")
+        self.lo_detail_lbl = QLabel("")
+        self.lo_detail_lbl.setObjectName("RowSubtitle")
+        self.lo_detail_lbl.setWordWrap(True)
+        lo_txt_col.addWidget(lo_name)
+        lo_txt_col.addWidget(self.lo_detail_lbl)
+        ls_lay.addLayout(lo_txt_col, 1)
+
+        self.lo_install_btn = QPushButton("一鍵下載安裝 (275 MB)")
+        self.lo_install_btn.setObjectName("SecondaryBtn")
+        self.lo_install_btn.setIcon(load_svg_icon("download", self.tokens.accent_text, 14))
+        self.lo_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lo_install_btn.clicked.connect(self._on_install_libreoffice)
+        ls_lay.addWidget(self.lo_install_btn)
+
+        self.lo_uninstall_btn = QPushButton("卸載免安裝版")
+        self.lo_uninstall_btn.setObjectName("DestructiveGhostBtn")
+        self.lo_uninstall_btn.setIcon(load_svg_icon("trash-2", self.tokens.red_text, 14))
+        self.lo_uninstall_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lo_uninstall_btn.clicked.connect(self._on_uninstall_libreoffice)
+        ls_lay.addWidget(self.lo_uninstall_btn)
+        e_card.add_row(lo_status_row, indent_divider=37)
+
+        # Inline download progress container (hidden when idle)
+        self.lo_progress_wrap = QWidget()
+        lp_lay = QVBoxLayout(self.lo_progress_wrap)
+        lp_lay.setContentsMargins(37, 6, 16, 12)
+        lp_lay.setSpacing(6)
+        lp_top = QHBoxLayout()
+        lp_top.setSpacing(8)
+        self.lo_progress_lbl = QLabel("")
+        self.lo_progress_lbl.setObjectName("RowSubtitle")
+        self.lo_cancel_btn = QPushButton("取消")
+        self.lo_cancel_btn.setObjectName("SecondaryBtn")
+        self.lo_cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lo_cancel_btn.clicked.connect(self._on_cancel_libreoffice)
+        lp_top.addWidget(self.lo_progress_lbl, 1)
+        lp_top.addWidget(self.lo_cancel_btn)
+        lp_lay.addLayout(lp_top)
+        self.lo_progress_bar = QProgressBar()
+        self.lo_progress_bar.setObjectName("InlineProgress")
+        self.lo_progress_bar.setFixedHeight(6)
+        self.lo_progress_bar.setTextVisible(False)
+        lp_lay.addWidget(self.lo_progress_bar)
+        self.lo_progress_wrap.hide()
+        e_card.add_row(self.lo_progress_wrap, indent_divider=37)
+
         # Custom LibreOffice path row
         lo_row = QWidget()
         lo_lay = QHBoxLayout(lo_row)
         lo_lay.setContentsMargins(16, 11, 16, 11)
         lo_lay.setSpacing(8)
         self.lo_edit = QLineEdit(self.settings.libreoffice_path)
-        self.lo_edit.setPlaceholderText("（選填）手動指定 soffice.exe 路徑，留空則自動偵測")
+        self.lo_edit.setPlaceholderText("（選填）手動指定現有 soffice.exe 路徑，留空則自動偵測")
         lo_browse = QPushButton("瀏覽")
         lo_browse.setObjectName("SecondaryBtn")
         lo_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         lo_browse.clicked.connect(self._browse_libreoffice)
-        lo_dl = QPushButton("下載 LibreOffice")
-        lo_dl.setObjectName("SecondaryBtn")
-        lo_dl.setIcon(load_svg_icon("download", self.tokens.accent_text, 14))
-        lo_dl.setCursor(Qt.CursorShape.PointingHandCursor)
-        lo_dl.clicked.connect(lambda: webbrowser.open("https://www.libreoffice.org/download/download-libreoffice/"))
         lo_lay.addWidget(self.lo_edit, 1)
         lo_lay.addWidget(lo_browse)
-        lo_lay.addWidget(lo_dl)
         e_card.add_row(lo_row, indent_divider=16)
 
+        self._refresh_libreoffice_status()
         lay.addWidget(e_card)
 
         # Software Update card
@@ -796,6 +870,114 @@ class MainWindow(QMainWindow):
         )
         if path:
             self.lo_edit.setText(path)
+            self._refresh_libreoffice_status()
+
+    def _refresh_libreoffice_status(self) -> None:
+        managed = find_managed_soffice()
+        custom_or_sys = find_libreoffice(self.lo_edit.text().strip() if hasattr(self, "lo_edit") else self.settings.libreoffice_path)
+        busy = self._lo_worker is not None and self._lo_worker.isRunning()
+
+        if managed:
+            mb = get_managed_libreoffice_size_mb()
+            self.lo_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px;")
+            self.lo_detail_lbl.setText(f"已安裝免安裝版（約 {mb:.0f} MB，解除安裝本軟體時會自動一併移除）")
+            self.lo_install_btn.setText("重新下載安裝")
+            self.lo_install_btn.setEnabled(not busy)
+            self.lo_uninstall_btn.setEnabled(not busy)
+        elif custom_or_sys:
+            self.lo_dot.setStyleSheet(f"background-color: {self.tokens.green}; border-radius: 4px;")
+            self.lo_detail_lbl.setText(f"已偵測到本機版：{custom_or_sys}")
+            self.lo_install_btn.setText("一鍵下載免安裝版 (275 MB)")
+            self.lo_install_btn.setEnabled(not busy)
+            self.lo_uninstall_btn.setEnabled(False)
+        else:
+            self.lo_dot.setStyleSheet("background-color: #8E8E93; border-radius: 4px;")
+            self.lo_detail_lbl.setText("未安裝（下載約 275 MB、解壓後約 708 MB，支援舊版 .doc / .xls / .ppt）")
+            self.lo_install_btn.setText("一鍵下載安裝 (275 MB)")
+            self.lo_install_btn.setEnabled(not busy)
+            self.lo_uninstall_btn.setEnabled(False)
+
+    def _on_install_libreoffice(self) -> None:
+        if self._lo_worker is not None and self._lo_worker.isRunning():
+            return
+        reply = QMessageBox.question(
+            self,
+            APP_DISPLAY_NAME,
+            "將從 LibreOffice 官方伺服器自動下載免安裝版（下載約 275 MB，解壓後佔用約 708 MB）並安裝至本機使用者目錄：\n"
+            "%LOCALAPPDATA%\\QuickConvert\\LibreOffice\n\n"
+            "• 全程免開瀏覽器、不影響系統登錄檔\n"
+            "• 日後可在設定頁單獨卸載，解除安裝 QuickConvert 時也會自動一併刪除\n\n"
+            "確定要開始下載安裝嗎？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        self.lo_progress_wrap.show()
+        self.lo_progress_bar.setRange(0, 100)
+        self.lo_progress_bar.setValue(0)
+        self.lo_progress_lbl.setText("準備下載...")
+        self.lo_cancel_btn.setEnabled(True)
+
+        worker = LibreOfficeInstallWorker(parent=self)
+        worker.progress_changed.connect(self._on_lo_progress)
+        worker.finished_ok.connect(self._on_lo_finished)
+        worker.failed.connect(self._on_lo_failed)
+        self._lo_worker = worker
+        self._refresh_libreoffice_status()
+        worker.start()
+
+    def _on_cancel_libreoffice(self) -> None:
+        if self._lo_worker is not None and self._lo_worker.isRunning():
+            self._lo_worker.cancel()
+            self.lo_cancel_btn.setEnabled(False)
+            self.lo_progress_lbl.setText("正在取消下載...")
+
+    def _on_lo_progress(self, pct: int, msg: str) -> None:
+        self.lo_progress_lbl.setText(msg)
+        if pct < 0:
+            self.lo_progress_bar.setRange(0, 0)  # Indeterminate extraction spinner
+            self.lo_cancel_btn.setEnabled(False)
+        else:
+            self.lo_progress_bar.setRange(0, 100)
+            self.lo_progress_bar.setValue(pct)
+
+    def _on_lo_finished(self, soffice_path: str, disk_mb: float) -> None:
+        self.lo_progress_wrap.hide()
+        self._lo_worker = None
+        self._refresh_libreoffice_status()
+        QMessageBox.information(
+            self,
+            APP_DISPLAY_NAME,
+            f"LibreOffice 免安裝版已安裝就緒（佔用約 {disk_mb:.0f} MB）！\n\n"
+            f"程式將自動調用：\n{soffice_path}",
+        )
+
+    def _on_lo_failed(self, err_msg: str) -> None:
+        self.lo_progress_wrap.hide()
+        self._lo_worker = None
+        self._refresh_libreoffice_status()
+        if "已取消" not in err_msg:
+            QMessageBox.warning(self, APP_DISPLAY_NAME, err_msg)
+
+    def _on_uninstall_libreoffice(self) -> None:
+        mb = get_managed_libreoffice_size_mb()
+        reply = QMessageBox.question(
+            self,
+            APP_DISPLAY_NAME,
+            f"確定要卸載免安裝版 LibreOffice 嗎？\n將刪除 %LOCALAPPDATA%\\QuickConvert\\LibreOffice 並釋放約 {mb:.0f} MB 磁碟空間。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        ok, _freed, msg = remove_managed_libreoffice()
+        self._refresh_libreoffice_status()
+        if ok:
+            QMessageBox.information(self, APP_DISPLAY_NAME, msg)
+        else:
+            QMessageBox.warning(self, APP_DISPLAY_NAME, msg)
 
     def _collect_settings(self) -> AppSettings:
         dpi_values = [150, 200, 300]

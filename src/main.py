@@ -25,6 +25,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--unregister", action="store_true", help="Unregister context menu for current user")
     parser.add_argument("--install-cert", action="store_true", help="Install local MSIX cert (admin)")
     parser.add_argument("--uninstall-cert", action="store_true", help="Remove local MSIX cert (admin)")
+    parser.add_argument("--purge-managed-engines", action="store_true", help="Remove app-managed LibreOffice Portable")
     parser.add_argument("--silent", action="store_true", help="Suppress GUI message boxes for installer hooks")
     parser.add_argument("files", nargs="*", help="Input file paths")
 
@@ -45,6 +46,14 @@ def main(argv: List[str] | None = None) -> int:
 
     if args.uninstall_cert:
         ok, msg = uninstall_local_certificate()
+        if not args.silent:
+            print(msg)
+        return 0 if ok else 1
+
+    if args.purge_managed_engines:
+        from .lo_manager import remove_managed_libreoffice
+
+        ok, _mb, msg = remove_managed_libreoffice()
         if not args.silent:
             print(msg)
         return 0 if ok else 1

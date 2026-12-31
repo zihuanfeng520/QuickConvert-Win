@@ -1,7 +1,7 @@
 ﻿; QuickConvert Inno Setup 6 Installer Script (Windows 10 & Windows 11 x64)
 #define MyAppName "快速轉檔 QuickConvert"
 #define MyAppShortName "QuickConvert"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "QuickConvert Open Tools"
 #define MyAppExeName "QuickConvert.exe"
 
@@ -55,7 +55,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "立即開啟 {#MyAppName} 設�
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister --silent"; RunOnceId: "QC_UnregMenu"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-cert --silent"; RunOnceId: "QC_UnregCert"; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--purge-managed-engines --silent"; RunOnceId: "QC_PurgeEngines"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
 Type: files; Name: "{app}\menu_rules.ini"
 Type: filesandordirs; Name: "{userappdata}\QuickConvert"
+Type: filesandordirs; Name: "{localappdata}\QuickConvert"
